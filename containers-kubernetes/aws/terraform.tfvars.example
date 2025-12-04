@@ -1,0 +1,44 @@
+# Example Terraform variables file
+# Copy this file to terraform.tfvars and customize for your environment
+
+# Basic Configuration
+aws_region      = "us-west-2"
+environment     = "staging"
+project_name    = "sre-automation"
+owner          = "SRE-Team"
+cost_center    = "Engineering"
+
+# Network Configuration
+vpc_cidr            = "10.0.0.0/16"
+subnet_count        = 2
+allowed_cidr_blocks = ["10.0.0.0/8", "192.168.1.0/24"]  # Restrict SSH access
+
+# EC2 Configuration
+instance_type       = "t3.micro"
+min_instances       = 1
+max_instances       = 3
+desired_instances   = 2
+
+# Key Pair Configuration (choose one approach)
+# Option 1: Create new key pair
+create_key_pair = true
+public_key     = "ssh-rsa AAAAB3NzaC1yc2EAAAADAQABAAABgQ..."
+
+# Option 2: Use existing key pair
+# create_key_pair    = false
+# existing_key_pair  = "my-existing-key"
+
+# Application Configuration
+app_port           = 8080
+health_check_path  = "/health"
+
+# Infrastructure Options
+create_load_balancer = true
+
+# Monitoring Configuration
+enable_detailed_monitoring = false
+enable_cloudwatch_logs    = true
+
+# Backup Configuration
+enable_backup           = true
+backup_retention_days   = 7
