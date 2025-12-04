@@ -1,0 +1,100 @@
+# Default values for SRE application Helm chart
+
+# Application settings
+app:
+  name: sre-app
+  version: "1.0.0"
+  environment: production
+
+# Image settings
+image:
+  repository: your-registry.com/sre-app
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# Replica settings
+replicaCount: 3
+
+# Service settings
+service:
+  type: LoadBalancer
+  port: 80
+  targetPort: 3000
+
+# Ingress settings
+ingress:
+  enabled: true
+  className: nginx
+  annotations:
+    cert-manager.io/cluster-issuer: letsencrypt-prod
+    nginx.ingress.kubernetes.io/rate-limit: "100"
+    nginx.ingress.kubernetes.io/ssl-redirect: "true"
+  hosts:
+    - host: api.example.com
+      paths:
+        - path: /
+          pathType: Prefix
+  tls:
+    - secretName: api-tls
+      hosts:
+        - api.example.com
+
+# Resource limits
+resources:
+  limits:
+    cpu: 500m
+    memory: 512Mi
+  requests:
+    cpu: 100m
+    memory: 256Mi
+
+# Auto-scaling
+autoscaling:
+  enabled: true
+  minReplicas: 3
+  maxReplicas: 10
+  targetCPUUtilizationPercentage: 70
+  targetMemoryUtilizationPercentage: 80
+
+# Security
+securityContext:
+  runAsNonRoot: true
+  runAsUser: 1001
+  runAsGroup: 1001
+  fsGroup: 1001
+
+# Environment variables
+env:
+  - name: NODE_ENV
+    value: "production"
+  - name: LOG_LEVEL
+    value: "info"
+
+# Secrets
+secrets:
+  - name: DATABASE_URL
+    key: database-url
+  - name: REDIS_URL
+    key: redis-url
+
+# Health checks
+healthCheck:
+  liveness:
+    path: /health
+    initialDelaySeconds: 30
+    periodSeconds: 30
+  readiness:
+    path: /ready
+    initialDelaySeconds: 5
+    periodSeconds: 10
+
+# Monitoring
+monitoring:
+  enabled: true
+  path: /metrics
+  port: 3000
+
+# Pod disruption budget
+podDisruptionBudget:
+  enabled: true
+  minAvailable: 50%

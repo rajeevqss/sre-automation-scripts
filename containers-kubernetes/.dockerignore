@@ -1,0 +1,95 @@
+# .dockerignore for SRE applications
+
+# Version control
+.git/
+.gitignore
+.gitattributes
+
+# Documentation
+README.md
+CHANGELOG.md
+docs/
+*.md
+
+# Dependencies
+node_modules/
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+
+# Build artifacts
+.next/
+dist/
+build/
+coverage/
+.nyc_output/
+
+# Environment files
+.env
+.env.local
+.env.development.local
+.env.test.local
+.env.production.local
+
+# IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+
+# OS generated files
+.DS_Store
+.DS_Store?
+._*
+.Spotlight-V100
+.Trashes
+ehthumbs.db
+Thumbs.db
+
+# Logs
+logs/
+*.log
+
+# Runtime data
+pids/
+*.pid
+*.seed
+*.pid.lock
+
+# Test files
+tests/
+__tests__/
+test/
+spec/
+*.test.js
+*.spec.js
+
+# CI/CD files
+.github/
+.gitlab-ci.yml
+Jenkinsfile
+azure-pipelines.yml
+
+# Docker files
+Dockerfile*
+docker-compose*.yml
+
+# Kubernetes files
+k8s/
+kubernetes/
+helm/
+
+# Terraform files
+*.tf
+*.tfstate
+*.tfvars
+
+# Monitoring configs
+prometheus.yml
+grafana/
+alerts/
+
+# Security scanning
+.trivyignore
+security-scan-results.json

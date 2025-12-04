@@ -1,0 +1,207 @@
+stages:
+  - security
+  - lint
+  - test
+  - build
+  - deploy-staging
+  - deploy-production
+
+variables:
+  DOCKER_DRIVER: overlay2
+  DOCKER_TLS_CERTDIR: "/certs"
+  REGISTRY: $CI_REGISTRY
+  IMAGE_NAME: $CI_REGISTRY_IMAGE
+
+# Security scanning stage
+security:
+  stage: security
+  image: alpine:latest
+  before_script:
+    - apk add --no-cache curl
+  script:
+    - |
+      # Download and run Trivy
+      curl -sfL https://raw.githubusercontent.com/aquasecurity/trivy/main/contrib/install.sh | sh -s -- -b /usr/local/bin
+      trivy fs --exit-code 1 --severity HIGH,CRITICAL .
+    - |
+      # GitLeaks secret scanning
+      curl -sSfL https://github.com/gitleaks/gitleaks/releases/download/v8.18.0/gitleaks_8.18.0_linux_x64.tar.gz | tar -xz
+      ./gitleaks detect --source . --verbose
+  artifacts:
+    reports:
+      sast: trivy-report.json
+    expire_in: 1 week
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Linting stage
+lint:shellcheck:
+  stage: lint
+  image: koalaman/shellcheck-alpine:latest
+  script:
+    - find . -name "*.sh" -exec shellcheck {} \;
+  only:
+    - merge_requests
+    - main
+    - develop
+
+lint:yaml:
+  stage: lint
+  image: python:3.11-alpine
+  before_script:
+    - pip install yamllint
+  script:
+    - yamllint .
+  only:
+    - merge_requests
+    - main
+    - develop
+
+lint:terraform:
+  stage: lint
+  image: hashicorp/terraform:1.6
+  script:
+    - terraform fmt -check=true -recursive
+    - terraform validate
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Testing stage
+test:aws:
+  stage: test
+  image: python:3.11
+  before_script:
+    - pip install pytest boto3 ansible
+  script:
+    - pytest tests/ -v --cloud=aws
+  parallel:
+    matrix:
+      - CLOUD_PROVIDER: aws
+        AWS_REGION: [us-east-1, us-west-2, eu-west-1]
+  only:
+    - merge_requests
+    - main
+    - develop
+
+test:azure:
+  stage: test
+  image: python:3.11
+  before_script:
+    - pip install pytest azure-cli
+  script:
+    - pytest tests/ -v --cloud=azure
+  parallel:
+    matrix:
+      - CLOUD_PROVIDER: azure
+        AZURE_REGION: [eastus, westus2, westeurope]
+  only:
+    - merge_requests
+    - main
+    - develop
+
+test:gcp:
+  stage: test
+  image: python:3.11
+  before_script:
+    - pip install pytest google-cloud-storage
+  script:
+    - pytest tests/ -v --cloud=gcp
+  parallel:
+    matrix:
+      - CLOUD_PROVIDER: gcp
+        GCP_REGION: [us-central1, us-west1, europe-west1]
+  only:
+    - merge_requests
+    - main
+    - develop
+
+# Build stage
+build:docker:
+  stage: build
+  image: docker:24.0.7
+  services:
+    - docker:24.0.7-dind
+  before_script:
+    - echo $CI_REGISTRY_PASSWORD | docker login -u $CI_REGISTRY_USER --password-stdin $CI_REGISTRY
+  script:
+    - |
+      # Multi-platform build
+      docker buildx create --use
+      docker buildx build \
+        --platform linux/amd64,linux/arm64 \
+        --tag $IMAGE_NAME:$CI_COMMIT_SHA \
+        --tag $IMAGE_NAME:latest \
+        --push .
+  only:
+    - main
+    - develop
+
+# Staging deployment
+deploy:staging:
+  stage: deploy-staging
+  image: bitnami/kubectl:latest
+  environment:
+    name: staging
+    url: https://staging.example.com
+  before_script:
+    - echo "$KUBECONFIG_STAGING" | base64 -d > kubeconfig
+    - export KUBECONFIG=./kubeconfig
+  script:
+    - |
+      # Update deployment with new image
+      kubectl set image deployment/app app=$IMAGE_NAME:$CI_COMMIT_SHA -n staging
+      kubectl rollout status deployment/app -n staging --timeout=300s
+    - |
+      # Run smoke tests
+      kubectl run smoke-test --image=curlimages/curl:latest --rm -i --restart=Never -- \
+        curl -f http://app.staging.svc.cluster.local/health
+  after_script:
+    - rm -f kubeconfig
+  only:
+    - main
+  when: manual
+
+# Production deployment
+deploy:production:
+  stage: deploy-production
+  image: bitnami/kubectl:latest
+  environment:
+    name: production
+    url: https://app.example.com
+  before_script:
+    - echo "$KUBECONFIG_PRODUCTION" | base64 -d > kubeconfig
+    - export KUBECONFIG=./kubeconfig
+  script:
+    - |
+      # Blue-green deployment
+      kubectl patch deployment app -p '{"spec":{"template":{"spec":{"containers":[{"name":"app","image":"'$IMAGE_NAME:$CI_COMMIT_SHA'"}]}}}}'
+      kubectl rollout status deployment/app --timeout=600s
+    - |
+      # Health checks
+      for i in {1..10}; do
+        kubectl run health-check-$i --image=curlimages/curl:latest --rm -i --restart=Never -- \
+          curl -f http://app.default.svc.cluster.local/health && break
+        sleep 30
+      done
+  after_script:
+    - rm -f kubeconfig
+  only:
+    - main
+  when: manual
+  allow_failure: false
+
+# Cleanup old images
+cleanup:
+  stage: deploy-production
+  image: alpine:latest
+  script:
+    - |
+      echo "🧹 Cleaning up old container images..."
+      # Add cleanup logic for old images
+  only:
+    - main
+  when: manual
